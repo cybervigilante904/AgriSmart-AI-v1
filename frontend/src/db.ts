@@ -73,7 +73,8 @@ export interface FarmRecord {
   actualHarvestDate?: string;
   plantingMethod?: 'Pfumvudza/Basins' | 'Direct Seeding' | 'Nursery Transplant' | 'Ridge & Furrow' | 'Drip Irrigation';
   status: 'Nursery' | 'Germinated' | 'Growing' | 'Flowering' | 'Harvesting' | 'Harvested' | 'Failed';
-  treatments: { date: string; description: string; type?: string; cost?: number }[];
+  treatments: { date: string; description: string; type?: string; cost?: number; stage?: string; imageBase64?: string; mimeType?: string }[];
+  timeline?: { date: string; stage: string; label?: string; description: string; imageBase64?: string; mimeType?: string }[];
   yield?: number;
   yieldUnit?: 'Tons/Ha' | 'Tons' | 'Bags (50kg)' | 'Bags (90kg)' | 'Crates' | 'Kg' | 'Buckets (20L)';
   inputCosts?: number;

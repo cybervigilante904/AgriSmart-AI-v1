@@ -78,6 +78,8 @@ export function FarmRecordsManager({ language, profile }: FarmRecordsManagerProp
   const [selectedRecordForDetail, setSelectedRecordForDetail] = useState<FarmRecord | null>(null);
   const [treatmentModalRecord, setTreatmentModalRecord] = useState<FarmRecord | null>(null);
   const [harvestModalRecord, setHarvestModalRecord] = useState<FarmRecord | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<{ record: FarmRecord; entry: NonNullable<FarmRecord['timeline']>[number] } | null>(null);
+  const [timelineModalRecord, setTimelineModalRecord] = useState<FarmRecord | null>(null);
 
   // Load records from IndexedDB
   const loadRecords = async () => {
@@ -440,6 +442,50 @@ export function FarmRecordsManager({ language, profile }: FarmRecordsManagerProp
                     </p>
                   )}
 
+                  {record.timeline && record.timeline.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[9px] font-black uppercase tracking-wider text-natural-accent">
+                        Crop Journey ({record.timeline.length} photo update{record.timeline.length === 1 ? '' : 's'})
+                      </p>
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                        {record.timeline.map((entry, index) => (
+                          <div key={`${entry.date}-${index}`} className="shrink-0 w-20">
+                            {entry.imageBase64 ? (
+                              <button
+                                type="button"
+                                onClick={() => setPhotoPreview({ record, entry })}
+                                className="block rounded-xl focus:outline-none focus:ring-2 focus:ring-natural-primary"
+                                title="View full photo"
+                              >
+                                <img
+                                  src={`data:${entry.mimeType || 'image/jpeg'};base64,${entry.imageBase64}`}
+                                  alt={`${entry.stage} crop update`}
+                                  className="h-16 w-20 object-cover rounded-xl border border-natural-accent/15 hover:scale-[1.03] transition-transform"
+                                />
+                              </button>
+                            ) : (
+                              <div className="h-16 w-20 rounded-xl border border-natural-accent/15 bg-natural-tan/20 flex items-center justify-center">
+                                <Sprout size={18} className="text-natural-accent" />
+                              </div>
+                            )}
+                            <p className="text-[9px] font-bold text-natural-primary mt-1 truncate">{entry.label || entry.stage}</p>
+                            <p className="text-[8px] text-natural-text/50">{new Date(entry.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {record.timeline && record.timeline.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTimelineModalRecord(record)}
+                      className="w-full py-2 rounded-xl border border-natural-accent/15 bg-natural-tan/15 text-natural-primary text-xs font-bold hover:bg-natural-tan/40 transition-colors"
+                    >
+                      View Full Crop Timeline
+                    </button>
+                  )}
+
                   {/* Action Buttons */}
                   <div className="flex items-center gap-2 pt-2 border-t border-natural-accent/10">
                     <button
@@ -569,8 +615,23 @@ export function FarmRecordsManager({ language, profile }: FarmRecordsManagerProp
           onSave={async (treatment) => {
             if (!treatmentModalRecord.id) return;
             const updatedTreatments = [...(treatmentModalRecord.treatments || []), treatment];
+            const updatedTimeline = [...(treatmentModalRecord.timeline || [])];
+            for (const [index, photo] of (treatment.photos || []).entries()) {
+              updatedTimeline.push({
+                date: treatment.date,
+                stage: treatment.stage || treatment.type || 'Crop Update',
+                label: (treatment.photos?.length || 0) > 1
+                  ? `${treatment.label || treatment.type || 'Crop Update'} ${index + 1}`
+                  : (treatment.label || treatment.type || 'Crop Update'),
+                description: treatment.description,
+                imageBase64: photo.base64,
+                mimeType: photo.mimeType
+              });
+            }
             await db.records.update(treatmentModalRecord.id, {
               treatments: updatedTreatments,
+              timeline: updatedTimeline,
+              status: treatment.stage as FarmRecord['status'] || treatmentModalRecord.status,
               synced: false
             });
             setTreatmentModalRecord(null);
@@ -586,8 +647,22 @@ export function FarmRecordsManager({ language, profile }: FarmRecordsManagerProp
           onClose={() => setHarvestModalRecord(null)}
           onSave={async (harvestData) => {
             if (!harvestModalRecord.id) return;
+            const timeline = [...(harvestModalRecord.timeline || [])];
+            for (const [index, photo] of harvestData.harvestPhotos.entries()) {
+              timeline.push({
+                date: harvestData.actualHarvestDate,
+                stage: 'Harvest Completed',
+                label: harvestData.harvestPhotos.length > 1
+                  ? `${harvestData.harvestPhotoLabel || 'Harvest Completed'} ${index + 1}`
+                  : (harvestData.harvestPhotoLabel || 'Harvest Completed'),
+                description: `Harvest recorded: ${harvestData.yield} ${harvestData.yieldUnit || ''}`,
+                imageBase64: photo.base64,
+                mimeType: photo.mimeType
+              });
+            }
             await db.records.update(harvestModalRecord.id, {
               ...harvestData,
+              timeline,
               status: 'Harvested',
               synced: false
             });
@@ -595,6 +670,114 @@ export function FarmRecordsManager({ language, profile }: FarmRecordsManagerProp
             loadRecords();
           }}
         />
+      )}
+
+      {/* Full Crop Timeline Modal */}
+      {timelineModalRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-sm">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 15 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-white rounded-[32px] shadow-2xl border border-natural-accent/20 p-5 sm:p-6"
+          >
+            <div className="flex items-center justify-between gap-3 mb-5">
+              <div>
+                <h3 className="font-serif font-bold text-lg text-natural-primary">{timelineModalRecord.cropName} Crop Timeline</h3>
+                <p className="text-xs text-natural-text/60 mt-0.5">Planting day through harvest</p>
+              </div>
+              <button onClick={() => setTimelineModalRecord(null)} className="h-9 w-9 rounded-full bg-natural-tan/40 text-natural-primary flex items-center justify-center" title="Close timeline">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="relative space-y-4 before:absolute before:left-[19px] before:top-4 before:bottom-4 before:w-px before:bg-natural-accent/20">
+              {(timelineModalRecord.timeline || []).map((entry, index) => (
+                <div key={`${entry.date}-${index}`} className="relative pl-12">
+                  <div className="absolute left-2.5 top-4 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-600 shadow" />
+                  <div className="bg-natural-tan/10 border border-natural-accent/15 rounded-2xl p-3 flex gap-3">
+                    {entry.imageBase64 ? (
+                      <button
+                        type="button"
+                        onClick={() => setPhotoPreview({ record: timelineModalRecord, entry })}
+                        className="shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-natural-primary"
+                        title="Open full photo"
+                      >
+                        <img
+                          src={`data:${entry.mimeType || 'image/jpeg'};base64,${entry.imageBase64}`}
+                          alt={`${entry.stage} crop update`}
+                          className="h-24 w-24 sm:h-28 sm:w-28 object-cover rounded-xl border border-natural-accent/15"
+                        />
+                      </button>
+                    ) : (
+                      <div className="h-24 w-24 shrink-0 rounded-xl border border-natural-accent/15 bg-natural-tan/20 flex items-center justify-center">
+                        <Sprout size={24} className="text-natural-accent" />
+                      </div>
+                    )}
+                    <div className="min-w-0 py-1">
+                      <p className="text-sm font-black text-natural-primary">{entry.label || entry.stage}</p>
+                      <input
+                        type="text"
+                        value={entry.label || ''}
+                        onChange={async (event) => {
+                          const nextTimeline = (timelineModalRecord.timeline || []).map((timelineEntry, timelineIndex) =>
+                            timelineIndex === index ? { ...timelineEntry, label: event.target.value } : timelineEntry
+                          );
+                          const updatedRecord = { ...timelineModalRecord, timeline: nextTimeline };
+                          setTimelineModalRecord(updatedRecord);
+                          if (timelineModalRecord.id) {
+                            await db.records.update(timelineModalRecord.id, { timeline: nextTimeline, synced: false });
+                            loadRecords();
+                          }
+                        }}
+                        placeholder="Add photo label"
+                        className="mt-2 w-full max-w-xs p-2 rounded-xl border border-natural-accent/15 bg-white text-xs font-medium text-natural-primary"
+                      />
+                      <p className="text-[10px] font-bold text-natural-accent mt-0.5">
+                        {new Date(entry.date).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                      </p>
+                      <p className="text-xs text-natural-text/70 mt-2 leading-relaxed">{entry.description}</p>
+                      {entry.imageBase64 && (
+                        <button
+                          type="button"
+                          onClick={() => setPhotoPreview({ record: timelineModalRecord, entry })}
+                          className="mt-3 text-[10px] font-black text-emerald-700 hover:text-emerald-900"
+                        >
+                          View Photo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Large Photo Preview */}
+      {photoPreview && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-sm" onClick={() => setPhotoPreview(null)}>
+          <div className="relative max-w-5xl max-h-[92vh] w-full flex flex-col items-center" onClick={e => e.stopPropagation()}>
+            <button
+              onClick={() => setPhotoPreview(null)}
+              className="absolute -top-11 right-0 h-9 w-9 rounded-full bg-white/15 text-white border border-white/20 flex items-center justify-center"
+              title="Close photo"
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={`data:${photoPreview.entry.mimeType || 'image/jpeg'};base64,${photoPreview.entry.imageBase64}`}
+              alt={`${photoPreview.entry.stage} ${photoPreview.record.cropName}`}
+              className="max-h-[78vh] max-w-full object-contain rounded-2xl shadow-2xl"
+            />
+            <div className="mt-3 text-center text-white">
+              <p className="text-sm font-black">{photoPreview.record.cropName} - {photoPreview.entry.label || photoPreview.entry.stage}</p>
+              <p className="text-xs text-white/70 mt-1">
+                {new Date(photoPreview.entry.date).toLocaleDateString(undefined, { dateStyle: 'long' })}
+              </p>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* CSV Export Modal */}
@@ -817,6 +1000,32 @@ function AddEditRecordModal({
   const [yieldUnit, setYieldUnit] = useState<FarmRecord['yieldUnit']>(record?.yieldUnit || 'Tons/Ha');
   const [inputCosts, setInputCosts] = useState<string>(record?.inputCosts ? String(record.inputCosts) : '');
   const [notes, setNotes] = useState(record?.notes || '');
+  const [plantingPhotos, setPlantingPhotos] = useState<{ base64: string; mimeType: string }[]>([]);
+  const [plantingPhotoLabel, setPlantingPhotoLabel] = useState('Planting Day');
+
+  const readPhoto = (file: File, callback: (value: { base64: string; mimeType: string }) => void) => {
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      callback({ base64: result.split(',')[1] || '', mimeType: file.type });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const readMultiplePhotos = async (files: FileList | null) => {
+    if (!files?.length) return [];
+    return Promise.all(Array.from(files).slice(0, 12).filter(file => file.type.startsWith('image/')).map(file =>
+      new Promise<{ base64: string; mimeType: string }>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || '');
+          resolve({ base64: result.split(',')[1] || '', mimeType: file.type });
+        };
+        reader.readAsDataURL(file);
+      })
+    ));
+  };
 
   // Automatically calculate expected harvest date when crop or planting date changes
   const handleCropChange = (selectedName: string) => {
@@ -849,6 +1058,24 @@ function AddEditRecordModal({
     e.preventDefault();
     if (!cropName.trim()) return;
 
+    const plantingTimeline = plantingPhotos.length
+      ? plantingPhotos.map((photo, index) => ({
+          date: plantingDate,
+          stage: 'Planting Day',
+          label: plantingPhotos.length > 1
+            ? `${plantingPhotoLabel.trim() || 'Planting Day'} ${index + 1}`
+            : (plantingPhotoLabel.trim() || 'Planting Day'),
+          description: 'Crop planted. Photo record uploaded.',
+          imageBase64: photo.base64,
+          mimeType: photo.mimeType
+        }))
+      : [];
+
+    const existingTimeline = record?.timeline || [];
+    const mergedTimeline = plantingTimeline.length
+      ? [...existingTimeline.filter(entry => entry.stage !== 'Planting Day'), ...plantingTimeline]
+      : existingTimeline;
+
     onSave({
       cropName: cropName.trim(),
       variety: variety.trim() || undefined,
@@ -863,7 +1090,8 @@ function AddEditRecordModal({
       yieldUnit,
       inputCosts: inputCosts ? parseFloat(inputCosts) : undefined,
       notes: notes.trim() || undefined,
-      treatments: record?.treatments || []
+      treatments: record?.treatments || [],
+      timeline: mergedTimeline.length ? mergedTimeline : undefined
     });
   };
 
@@ -1063,6 +1291,52 @@ function AddEditRecordModal({
             </div>
           </div>
 
+          {/* Planting Photo / Day One Upload */}
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-natural-text/80">Planting Day Photo</label>
+            <label className="flex items-center justify-center gap-2 min-h-24 rounded-2xl border-2 border-dashed border-natural-accent/25 bg-natural-tan/15 px-4 py-4 cursor-pointer hover:border-natural-primary/40 transition-colors">
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                capture="environment"
+                className="hidden"
+                onChange={async e => {
+                  const photos = await readMultiplePhotos(e.currentTarget.files);
+                  e.currentTarget.value = '';
+                  setPlantingPhotos(current => [...current, ...photos].slice(0, 12));
+                }}
+              />
+              {plantingPhotos.length ? (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {plantingPhotos.map((photo, index) => (
+                    <img
+                      key={index}
+                      src={`data:${photo.mimeType};base64,${photo.base64}`}
+                      alt={`Planting day preview ${index + 1}`}
+                      className="h-20 w-20 object-cover rounded-xl"
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center">
+                  <CameraIconPlaceholder />
+                  <p className="text-xs font-bold text-natural-primary mt-1">Upload planting-day crop photo</p>
+                  <p className="text-[10px] text-natural-text/50">Camera or gallery</p>
+                </div>
+              )}
+            </label>
+            {plantingPhotos.length > 0 && (
+              <input
+                type="text"
+                value={plantingPhotoLabel}
+                onChange={e => setPlantingPhotoLabel(e.target.value)}
+                placeholder="Photo label, e.g. Seeds planted"
+                className="w-full p-3 bg-natural-tan/20 rounded-2xl border border-natural-accent/15 text-xs text-natural-primary font-medium"
+              />
+            )}
+          </div>
+
           {/* Yield Target & Input Costs */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1">
@@ -1145,6 +1419,10 @@ function AddEditRecordModal({
 /**
  * Log Activity / Fertilizer / Treatment Modal
  */
+function CameraIconPlaceholder() {
+  return <Leaf size={22} className="mx-auto text-emerald-600" />;
+}
+
 function LogActivityModal({
   record,
   onClose,
@@ -1152,12 +1430,29 @@ function LogActivityModal({
 }: {
   record: FarmRecord;
   onClose: () => void;
-  onSave: (treatment: { date: string; description: string; type?: string; cost?: number }) => void;
+  onSave: (treatment: { date: string; description: string; type?: string; cost?: number; stage?: string; label?: string; photos?: { base64: string; mimeType: string }[] }) => void;
 }) {
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [type, setType] = useState('Fertilizer');
   const [description, setDescription] = useState('');
   const [cost, setCost] = useState('');
+  const [stage, setStage] = useState(record.status);
+  const [activityPhotos, setActivityPhotos] = useState<{ base64: string; mimeType: string }[]>([]);
+  const [activityPhotoLabel, setActivityPhotoLabel] = useState('');
+
+  const readMultiplePhotos = async (files: FileList | null) => {
+    if (!files?.length) return [];
+    return Promise.all(Array.from(files).slice(0, 12).filter(file => file.type.startsWith('image/')).map(file =>
+      new Promise<{ base64: string; mimeType: string }>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || '');
+          resolve({ base64: result.split(',')[1] || '', mimeType: file.type });
+        };
+        reader.readAsDataURL(file);
+      })
+    ));
+  };
 
   const QUICK_ACTIVITIES = [
     { type: 'Fertilizer', text: 'Applied Ammonium Nitrate (AN) Top Dressing @ 100kg/ha' },
@@ -1175,7 +1470,10 @@ function LogActivityModal({
       date,
       type,
       description: description.trim(),
-      cost: cost ? parseFloat(cost) : undefined
+      cost: cost ? parseFloat(cost) : undefined,
+      stage,
+      label: activityPhotoLabel.trim() || undefined,
+      photos: activityPhotos
     });
   };
 
@@ -1224,6 +1522,64 @@ function LogActivityModal({
               <option value="Irrigation">Irrigation / Watering</option>
               <option value="Other">Other Field Work</option>
             </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-natural-text/80">Crop Stage</label>
+            <select
+              value={stage}
+              onChange={e => setStage(e.target.value as FarmRecord['status'])}
+              className="w-full p-3 bg-natural-tan/20 rounded-2xl border border-natural-accent/15 text-xs text-natural-primary font-medium"
+            >
+              <option value="Nursery">Nursery / Seedbed</option>
+              <option value="Germinated">Germinated / Emergence</option>
+              <option value="Growing">Vegetative / Growing</option>
+              <option value="Flowering">Flowering / Tasseling</option>
+              <option value="Harvesting">Harvesting</option>
+              <option value="Harvested">Harvest Completed</option>
+              <option value="Failed">Crop Loss / Failed</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-natural-text/80">Photo for this stage</label>
+            <label className="flex items-center justify-center min-h-20 rounded-2xl border-2 border-dashed border-natural-accent/25 bg-natural-tan/15 px-3 py-3 cursor-pointer">
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                capture="environment"
+                className="hidden"
+                onChange={async e => {
+                  const photos = await readMultiplePhotos(e.currentTarget.files);
+                  e.currentTarget.value = '';
+                  setActivityPhotos(current => [...current, ...photos].slice(0, 12));
+                }}
+              />
+              {activityPhotos.length ? (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {activityPhotos.map((photo, index) => (
+                    <img
+                      key={index}
+                      src={`data:${photo.mimeType};base64,${photo.base64}`}
+                      alt={`Crop stage preview ${index + 1}`}
+                      className="h-16 w-16 object-cover rounded-xl"
+                    />
+                  ))}
+                </div>
+              ) : (
+                <span className="text-xs font-bold text-natural-primary">Upload camera or gallery photo</span>
+              )}
+            </label>
+            {activityPhotos.length > 0 && (
+              <input
+                type="text"
+                value={activityPhotoLabel}
+                onChange={e => setActivityPhotoLabel(e.target.value)}
+                placeholder="Photo label, e.g. First fertilizer application"
+                className="w-full p-3 bg-natural-tan/20 rounded-2xl border border-natural-accent/15 text-xs text-natural-primary font-medium"
+              />
+            )}
           </div>
 
           {/* Quick Suggestions */}
@@ -1301,12 +1657,28 @@ function RecordHarvestModal({
 }: {
   record: FarmRecord;
   onClose: () => void;
-  onSave: (data: { actualHarvestDate: string; yield: number; yieldUnit?: FarmRecord['yieldUnit']; revenue?: number }) => void;
+  onSave: (data: { actualHarvestDate: string; yield: number; yieldUnit?: FarmRecord['yieldUnit']; revenue?: number; harvestPhotos: { base64: string; mimeType: string }[]; harvestPhotoLabel?: string }) => void;
 }) {
   const [actualHarvestDate, setActualHarvestDate] = useState(new Date().toISOString().split('T')[0]);
   const [harvestYield, setHarvestYield] = useState(record.yield ? String(record.yield) : '6.0');
   const [yieldUnit, setYieldUnit] = useState<FarmRecord['yieldUnit']>(record.yieldUnit || 'Tons');
   const [revenue, setRevenue] = useState(record.revenue ? String(record.revenue) : '');
+  const [harvestPhotos, setHarvestPhotos] = useState<{ base64: string; mimeType: string }[]>([]);
+  const [harvestPhotoLabel, setHarvestPhotoLabel] = useState('Harvest Completed');
+
+  const readMultiplePhotos = async (files: FileList | null) => {
+    if (!files?.length) return [];
+    return Promise.all(Array.from(files).slice(0, 12).filter(file => file.type.startsWith('image/')).map(file =>
+      new Promise<{ base64: string; mimeType: string }>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || '');
+          resolve({ base64: result.split(',')[1] || '', mimeType: file.type });
+        };
+        reader.readAsDataURL(file);
+      })
+    ));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1316,7 +1688,9 @@ function RecordHarvestModal({
       actualHarvestDate,
       yield: parseFloat(harvestYield),
       yieldUnit,
-      revenue: revenue ? parseFloat(revenue) : undefined
+      revenue: revenue ? parseFloat(revenue) : undefined,
+      harvestPhotos,
+      harvestPhotoLabel: harvestPhotoLabel.trim() || 'Harvest Completed'
     });
   };
 
@@ -1354,6 +1728,47 @@ function RecordHarvestModal({
               onChange={e => setActualHarvestDate(e.target.value)}
               className="w-full p-3 bg-natural-tan/20 rounded-2xl border border-natural-accent/15 text-xs text-natural-primary font-medium"
             />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-natural-text/80">Final Harvest Photo</label>
+            <label className="flex items-center justify-center min-h-20 rounded-2xl border-2 border-dashed border-natural-accent/25 bg-natural-tan/15 px-3 py-3 cursor-pointer">
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                capture="environment"
+                className="hidden"
+                onChange={async e => {
+                  const photos = await readMultiplePhotos(e.currentTarget.files);
+                  e.currentTarget.value = '';
+                  setHarvestPhotos(current => [...current, ...photos].slice(0, 12));
+                }}
+              />
+              {harvestPhotos.length ? (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {harvestPhotos.map((photo, index) => (
+                    <img
+                      key={index}
+                      src={`data:${photo.mimeType};base64,${photo.base64}`}
+                      alt={`Final harvest preview ${index + 1}`}
+                      className="h-16 w-16 object-cover rounded-xl"
+                    />
+                  ))}
+                </div>
+              ) : (
+                <span className="text-xs font-bold text-natural-primary">Upload harvest-day photo</span>
+              )}
+            </label>
+            {harvestPhotos.length > 0 && (
+              <input
+                type="text"
+                value={harvestPhotoLabel}
+                onChange={e => setHarvestPhotoLabel(e.target.value)}
+                placeholder="Photo label, e.g. Final harvest load"
+                className="w-full p-3 bg-natural-tan/20 rounded-2xl border border-natural-accent/15 text-xs text-natural-primary font-medium"
+              />
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

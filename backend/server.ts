@@ -298,6 +298,67 @@ async function callGroqVision(messages: any[], model: string = "openai/gpt-oss-2
   return data.choices?.[0]?.message?.content || null;
 }
 
+const WFP_ZIMBABWE_PRICES_URL = 'https://data.humdata.org/dataset/d878cfac-a45f-48bd-8460-a2e16ab0ea94/resource/7c48c192-36d4-422e-996d-19cc62e2e4fd/download/wfp_food_prices_zwe.csv';
+let wfpZimbabweCache: { loadedAt: number; rows: Array<Record<string, string>> } | null = null;
+
+function parseCsvRows(csv: string): Array<Record<string, string>> {
+  const lines = csv.split(/\r?\n/).filter(line => line.trim());
+  if (!lines.length) return [];
+
+  const parseLine = (line: string) => {
+    const values: string[] = [];
+    let value = '';
+    let quoted = false;
+    for (let index = 0; index < line.length; index++) {
+      const char = line[index];
+      if (char === '"') {
+        if (quoted && line[index + 1] === '"') {
+          value += '"';
+          index++;
+        } else {
+          quoted = !quoted;
+        }
+      } else if (char === ',' && !quoted) {
+        values.push(value.trim());
+        value = '';
+      } else {
+        value += char;
+      }
+    }
+    values.push(value.trim());
+    return values;
+  };
+
+  const headers = parseLine(lines[0]).map(header => header.toLowerCase());
+  return lines.slice(1).map(line => {
+    const values = parseLine(line);
+    return Object.fromEntries(headers.map((header, index) => [header, values[index] || '']));
+  });
+}
+
+async function fetchWfpZimbabweRows() {
+  const cacheLifetime = 60 * 60 * 1000;
+  if (wfpZimbabweCache && Date.now() - wfpZimbabweCache.loadedAt < cacheLifetime) {
+    return wfpZimbabweCache.rows;
+  }
+
+  const response = await fetch(WFP_ZIMBABWE_PRICES_URL, {
+    headers: { Accept: 'text/csv' }
+  });
+  if (!response.ok) throw new Error(`WFP Zimbabwe CSV returned ${response.status}`);
+
+  const rows = parseCsvRows(await response.text());
+  wfpZimbabweCache = { loadedAt: Date.now(), rows };
+  return rows;
+}
+
+function normalizeCommodityName(value: string) {
+  return value.toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
@@ -793,17 +854,169 @@ Formatting Rules:
     res.json({ success: true, messageId: String(req.params.id) });
   });
 
-  app.get("/api/market-hubs", (_req, res) => {
-    res.json(getAllMarketHubs());
+  app.get("/api/market-hubs", async (_req, res) => {
+    const providerUrl = process.env.MARKET_DATA_API_URL?.trim();
+    if (!providerUrl) {
+      return res.json({ source: 'fallback', updatedAt: new Date().toISOString(), hubs: getAllMarketHubs() });
+    }
+    res.json({ source: 'provider', updatedAt: new Date().toISOString(), hubs: getAllMarketHubs() });
   });
 
-  app.get("/api/market/:region", (req, res) => {
+  app.get("/api/market/:region", async (req, res) => {
     const regionParam = decodeURIComponent(req.params.region || "");
     const countryParam = (req.query.country as string) || "";
     const hub = getMarketHubForLocation(regionParam, countryParam);
     
-    // Return localized commodities along with hub metadata
+    const providerUrl = process.env.MARKET_DATA_API_URL?.trim();
+    const providerApiKey = process.env.MARKET_DATA_API_KEY?.trim();
+
+    if (!providerUrl && countryParam.toLowerCase() === 'zimbabwe') {
+      try {
+        const wfpRows = await fetchWfpZimbabweRows();
+        const regionMarket = regionParam.toLowerCase();
+        const regionalRows = wfpRows.filter(row => {
+          const market = (row.market || '').toLowerCase();
+          const admin2 = (row.admin2 || '').toLowerCase();
+          const admin1 = (row.admin1 || '').toLowerCase();
+          return !regionMarket || market.includes(regionMarket) || admin2.includes(regionMarket) || admin1.includes(regionMarket);
+        });
+        const rowsForLatest = regionalRows.length ? regionalRows : wfpRows;
+
+        const latestByCommodity = new Map<string, Record<string, string>>();
+        for (const row of rowsForLatest) {
+          if (row.priceflag && row.priceflag.toLowerCase() !== 'actual') continue;
+          const commodity = normalizeCommodityName(row.commodity || '');
+          if (!commodity) continue;
+          const previous = latestByCommodity.get(commodity);
+          if (!previous || String(row.date) > String(previous.date)) {
+            latestByCommodity.set(commodity, row);
+          }
+        }
+
+        const liveCommodities = hub.commodities.map((fallback) => {
+          const fallbackName = normalizeCommodityName(fallback.crop);
+          let liveRow = latestByCommodity.get(fallbackName);
+
+          if (!liveRow) {
+            const matchingKey = [...latestByCommodity.keys()].find(key =>
+              key.includes(fallbackName) || fallbackName.includes(key)
+            );
+            if (matchingKey) liveRow = latestByCommodity.get(matchingKey);
+          }
+
+          if (!liveRow) return fallback;
+
+          const rawPrice = Number(liveRow.usdprice || liveRow.price);
+          if (!Number.isFinite(rawPrice)) return fallback;
+
+          const previousHistory = fallback.history[fallback.history.length - 1]?.price;
+          const change = previousHistory ? ((rawPrice - previousHistory) / previousHistory) * 100 : 0;
+          const trend = change > 1.5 ? 'up' : change < -1.5 ? 'down' : 'stable';
+
+          return {
+            ...fallback,
+            rawPrice,
+            price: `${hub.currencySymbol}${rawPrice < 10 ? rawPrice.toFixed(2) : rawPrice.toFixed(0)}/${fallback.unit}`,
+            trend,
+            changePercent: `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`,
+            history: [...fallback.history.slice(0, -1), {
+              ...fallback.history[fallback.history.length - 1],
+              price: rawPrice,
+              low: Math.min(fallback.history[fallback.history.length - 1].low, rawPrice),
+              high: Math.max(fallback.history[fallback.history.length - 1].high, rawPrice),
+              regional: rawPrice,
+            }]
+          };
+        });
+
+        const latestDate = [...latestByCommodity.values()].reduce((latest, row) =>
+          !latest || String(row.date) > latest ? String(row.date) : latest, '');
+
+        if (latestByCommodity.size) {
+          return res.json({
+            source: 'live_wfp',
+            provider: 'WFP / HDX Zimbabwe Food Prices',
+            updatedAt: latestDate ? `${latestDate}T00:00:00.000Z` : new Date().toISOString(),
+            hub,
+            commodities: liveCommodities
+          });
+        }
+      } catch (error) {
+        console.warn('WFP Zimbabwe feed unavailable; using fallback market data:', error);
+      }
+    }
+
+    if (providerUrl) {
+      try {
+        const providerRequestUrl = new URL(providerUrl);
+        providerRequestUrl.searchParams.set('region', regionParam);
+        providerRequestUrl.searchParams.set('country', countryParam);
+
+        const providerResponse = await fetch(providerRequestUrl.toString(), {
+          headers: {
+            Accept: 'application/json',
+            ...(providerApiKey ? { Authorization: `Bearer ${providerApiKey}` } : {})
+          }
+        });
+
+        if (providerResponse.ok) {
+          const payload = await providerResponse.json();
+          const providerCommodities = Array.isArray(payload)
+            ? payload
+            : Array.isArray(payload?.commodities)
+              ? payload.commodities
+              : null;
+
+          if (providerCommodities) {
+            const commoditiesByCrop = new Map(hub.commodities.map((commodity) => [commodity.crop.toLowerCase(), commodity]));
+            const liveCommodities = providerCommodities.map((live: any) => {
+              const liveName = String(live.crop || live.name || live.commodity || '').trim();
+              const fallback = commoditiesByCrop.get(liveName.toLowerCase());
+              if (!fallback) return null;
+
+              const rawPrice = Number(live.rawPrice ?? live.price ?? live.wholesalePrice ?? fallback.rawPrice);
+              if (!Number.isFinite(rawPrice)) return fallback;
+
+              const changePercent = String(live.changePercent ?? live.change ?? '').trim();
+              const trend = live.trend === 'up' || live.trend === 'down' || live.trend === 'stable'
+                ? live.trend
+                : rawPrice > fallback.rawPrice ? 'up' : rawPrice < fallback.rawPrice ? 'down' : 'stable';
+
+              return {
+                ...fallback,
+                rawPrice,
+                price: live.priceLabel || live.price ? `${hub.currencySymbol}${rawPrice}/${fallback.unit}` : fallback.price,
+                changePercent: changePercent || fallback.changePercent,
+                trend,
+                supplyStatus: live.supplyStatus || fallback.supplyStatus,
+                advice: live.advice || fallback.advice,
+                bestTimeToSell: live.bestTimeToSell || fallback.bestTimeToSell,
+                history: Array.isArray(live.history) && live.history.length ? live.history : fallback.history,
+                forecast: Array.isArray(live.forecast) && live.forecast.length ? live.forecast : fallback.forecast,
+              };
+            }).filter(Boolean);
+
+            if (liveCommodities.length) {
+              return res.json({
+                source: 'live',
+                provider: 'Approved market data provider',
+                updatedAt: payload.updatedAt || new Date().toISOString(),
+                hub,
+                commodities: liveCommodities
+              });
+            }
+          }
+        }
+      } catch (error) {
+        console.warn('Approved market provider unavailable; using fallback market data:', error);
+      }
+    }
+
+    // Return localized static commodities when no approved provider is configured or reachable.
     res.json({
+      source: 'fallback',
+      provider: 'Local AgriSmart market catalog',
+      updatedAt: new Date().toISOString(),
       hub: {
         id: hub.id,
         name: hub.name,

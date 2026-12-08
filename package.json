@@ -12,7 +12,7 @@
     "preview": "vite preview --config frontend/vite.config.ts",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "start": "node dist/server.cjs"
+    "start": "node -e \"process.env.NODE_ENV='production'; require('./dist/server.cjs')\""
   },
   "dependencies": {
     "@google/genai": "^1.29.0",

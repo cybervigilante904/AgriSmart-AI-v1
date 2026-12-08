@@ -48,6 +48,88 @@ export interface RegionalMarketHub {
   commodities: MarketCommodity[];
 }
 
+function createZimbabweCommodity(input: {
+  crop: string;
+  category: MarketCommodity['category'];
+  rawPrice: number;
+  unit: string;
+  trend: 'up' | 'down' | 'stable';
+  supplyStatus: MarketCommodity['supplyStatus'];
+  regionalAvg: string;
+  advice: string;
+  bestTimeToSell: string;
+}): MarketCommodity {
+  const symbol = '$';
+  const price = input.rawPrice < 10
+    ? `${symbol}${input.rawPrice.toFixed(input.rawPrice < 1 ? 2 : 1)}/${input.unit}`
+    : `${symbol}${input.rawPrice.toLocaleString()}/${input.unit}`;
+  const history = [
+    { month: 'Mar', price: input.rawPrice * 0.94, low: input.rawPrice * 0.90, high: input.rawPrice * 0.98, volume: 1200, regional: input.rawPrice * 0.92 },
+    { month: 'Apr', price: input.rawPrice * 0.96, low: input.rawPrice * 0.92, high: input.rawPrice * 1.00, volume: 1400, regional: input.rawPrice * 0.94 },
+    { month: 'May', price: input.rawPrice * 0.98, low: input.rawPrice * 0.94, high: input.rawPrice * 1.02, volume: 1500, regional: input.rawPrice * 0.95 },
+    { month: 'Jun', price: input.rawPrice * 1.01, low: input.rawPrice * 0.96, high: input.rawPrice * 1.05, volume: 1600, regional: input.rawPrice * 0.98 },
+    { month: 'Jul', price: input.rawPrice * 1.03, low: input.rawPrice * 0.98, high: input.rawPrice * 1.07, volume: 1550, regional: input.rawPrice * 0.99 },
+    { month: 'Aug', price: input.rawPrice, low: input.rawPrice * 0.95, high: input.rawPrice * 1.04, volume: 1450, regional: parseFloat(input.regionalAvg.replace(/[^0-9.]/g, '')) || input.rawPrice * 0.97 },
+  ];
+
+  const forecastDirection = input.trend === 'down' ? 0.92 : input.trend === 'up' ? 1.08 : 1.02;
+
+  return {
+    crop: input.crop,
+    category: input.category,
+    price,
+    rawPrice: input.rawPrice,
+    unit: input.unit,
+    currency: 'USD',
+    currencySymbol: symbol,
+    trend: input.trend,
+    changePercent: input.trend === 'up' ? '+6.5%' : input.trend === 'down' ? '-5.5%' : '+1.0%',
+    volatility: input.category === 'Horticulture & Vegetables' ? 'Medium' : 'Low',
+    volume: input.category === 'Horticulture & Vegetables' ? 'High' : 'Moderate',
+    supplyStatus: input.supplyStatus,
+    regionalAvg: input.regionalAvg,
+    wholesaleMarket: 'Mbare Musika Wholesale Market',
+    district: 'Harare',
+    country: 'Zimbabwe',
+    advice: input.advice,
+    bestTimeToSell: input.bestTimeToSell,
+    history,
+    forecast: [
+      { month: 'Sep', price: Number((input.rawPrice * forecastDirection).toFixed(input.rawPrice < 10 ? 2 : 0)), confidence: 0.86 },
+      { month: 'Oct', price: Number((input.rawPrice * (forecastDirection + (input.trend === 'stable' ? 0.04 : input.trend === 'up' ? 0.04 : -0.02))).toFixed(input.rawPrice < 10 ? 2 : 0)), confidence: 0.80 },
+    ],
+  };
+}
+
+const ZIMBABWE_ADDITIONAL_COMMODITIES: MarketCommodity[] = [
+  createZimbabweCommodity({ crop: 'Wheat', category: 'Grains & Cereals', rawPrice: 380, unit: 'ton', trend: 'up', supplyStatus: 'Balanced Supply', regionalAvg: '$365/ton', advice: 'Mill-quality wheat from irrigation schemes is in demand. Deliver dry, clean grain with proper grading documents.', bestTimeToSell: 'November – January, before imported flour demand rises' }),
+  createZimbabweCommodity({ crop: 'Pearl Millet', category: 'Grains & Cereals', rawPrice: 420, unit: 'ton', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$405/ton', advice: 'Small-grain demand is strongest in Matabeleland and Masvingo. Clean, well-dried grain attracts premium buyers.', bestTimeToSell: 'Immediate post-harvest sales or strategic storage in hermetic bags' }),
+  createZimbabweCommodity({ crop: 'Finger Millet', category: 'Grains & Cereals', rawPrice: 460, unit: 'ton', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$440/ton', advice: 'Traditional food and malt processors show strong demand. Sort out husks and foreign matter before sale.', bestTimeToSell: 'During local feast and brewing demand periods' }),
+  createZimbabweCommodity({ crop: 'Yellow Maize', category: 'Grains & Cereals', rawPrice: 330, unit: 'ton', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$318/ton', advice: 'Feed manufacturers and poultry operations provide the main market. Test moisture and aflatoxin before bulk delivery.', bestTimeToSell: 'Immediate delivery to feed mills or after moisture stabilisation' }),
+  createZimbabweCommodity({ crop: 'Groundnuts', category: 'Legumes & Oilseeds', rawPrice: 1100, unit: 'ton', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$1050/ton', advice: 'Large, dry, aflatoxin-free kernels are preferred for snack and confectionery processors.', bestTimeToSell: 'September – December when quality stock is limited' }),
+  createZimbabweCommodity({ crop: 'Sunflower', category: 'Legumes & Oilseeds', rawPrice: 620, unit: 'ton', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$610/ton', advice: 'Oil processors prefer consistent moisture and low admixture. Bulk contracts offer predictable transport planning.', bestTimeToSell: 'Immediate delivery during crushing season' }),
+  createZimbabweCommodity({ crop: 'Sesame', category: 'Legumes & Oilseeds', rawPrice: 1450, unit: 'ton', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$1380/ton', advice: 'Export buyers reward clean, uniform seed. Dry thoroughly and avoid mixing seed lots.', bestTimeToSell: 'January – March when export contracts are active' }),
+  createZimbabweCommodity({ crop: 'Cowpeas', category: 'Legumes & Oilseeds', rawPrice: 780, unit: 'ton', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$750/ton', advice: 'Household and drought-resilience demand remains strong. Sell well-cleaned grain free of bruchid damage.', bestTimeToSell: 'Pre-rain season and periods of low national supply' }),
+  createZimbabweCommodity({ crop: 'Cotton', category: 'Cash Crops', rawPrice: 0.65, unit: 'kg seed cotton', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$0.62/kg', advice: 'Dry cotton before delivery and separate by grade. Avoid moisture and contamination to protect final lint quality.', bestTimeToSell: 'Immediately after ginning-grade checks' }),
+  createZimbabweCommodity({ crop: 'Tobacco', category: 'Cash Crops', rawPrice: 4.8, unit: 'kg', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$4.55/kg', advice: 'Auction and contract returns depend heavily on curing colour and grading. Match bale presentation to buyer requirements.', bestTimeToSell: 'Auction schedule peak with approved export-grade tobacco' }),
+  createZimbabweCommodity({ crop: 'Tea', category: 'Cash Crops', rawPrice: 2.1, unit: 'kg green leaf', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$2.00/kg', advice: 'Two-leaf-and-bud harvest quality is critical. Maintain rapid, cool transport to the factory.', bestTimeToSell: 'Regular scheduled factory deliveries' }),
+  createZimbabweCommodity({ crop: 'Coffee', category: 'Cash Crops', rawPrice: 6.2, unit: 'kg green beans', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$5.90/kg', advice: 'Washed and dried cherry should meet moisture and defect specifications for specialty and domestic roaster buyers.', bestTimeToSell: 'Post-curing sales to roasters and export consolidators' }),
+  createZimbabweCommodity({ crop: 'Onions', category: 'Horticulture & Vegetables', rawPrice: 18, unit: '20kg bag', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$16/bag', advice: 'Cured, firm bulbs without neck rot carry the best wholesale price. Store in a cool, ventilated room.', bestTimeToSell: 'Before the next major irrigation harvest' }),
+  createZimbabweCommodity({ crop: 'Carrots', category: 'Horticulture & Vegetables', rawPrice: 12, unit: '20kg bag', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$11/bag', advice: 'Uniform, firm carrots without forked roots receive better supermarket and Mbare bids.', bestTimeToSell: 'Early morning and within 48 hours of harvest' }),
+  createZimbabweCommodity({ crop: 'Butternut', category: 'Horticulture & Vegetables', rawPrice: 20, unit: '20kg box', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$19/box', advice: 'Hard-skinned, undamaged fruit stores well. Grade sizes separately for stronger market presentation.', bestTimeToSell: 'Mid-season or staggered over several weeks' }),
+  createZimbabweCommodity({ crop: 'Sweet Potatoes', category: 'Tubers & Roots', rawPrice: 14, unit: '20kg bag', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$13/bag', advice: 'Pack firm, unbruised roots and avoid wet bags. Household and snack buyers prefer consistent colour and size.', bestTimeToSell: 'Two to six weeks after curing' }),
+  createZimbabweCommodity({ crop: 'Sweet Peppers', category: 'Horticulture & Vegetables', rawPrice: 1.8, unit: 'kg', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$1.65/kg', advice: 'Greenhouse and tunnel-grown peppers should be packed carefully to prevent bruising and sun scorch.', bestTimeToSell: 'Early morning delivery during low local production periods' }),
+  createZimbabweCommodity({ crop: 'Green Beans', category: 'Horticulture & Vegetables', rawPrice: 2.2, unit: 'kg', trend: 'down', supplyStatus: 'Peak Harvest Surplus', regionalAvg: '$2.35/kg', advice: 'Harvest young, straight pods and keep them cool. Grade for export or supermarket specifications when possible.', bestTimeToSell: 'Before noon while pods are crisp and cold' }),
+  createZimbabweCommodity({ crop: 'Rape / Covo', category: 'Horticulture & Vegetables', rawPrice: 0.75, unit: 'bundle', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$0.70/bundle', advice: 'Tie uniform, fresh bundles and keep leaves shaded and moist. Rapid same-day sales reduce wilting losses.', bestTimeToSell: 'Early morning Mbare arrivals' }),
+  createZimbabweCommodity({ crop: 'Watermelon', category: 'Horticulture & Vegetables', rawPrice: 8, unit: '10kg fruit', trend: 'down', supplyStatus: 'Peak Harvest Surplus', regionalAvg: '$9/10kg fruit', advice: 'Avoid harvesting overripe fruit during peak heat. Buyers prioritize firm rind and consistent sugar maturity.', bestTimeToSell: 'Early harvest before peak summer oversupply' }),
+  createZimbabweCommodity({ crop: 'Oranges', category: 'Horticulture & Vegetables', rawPrice: 18, unit: '20kg crate', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$17/crate', advice: 'Sort for blemish-free citrus and avoid fruit with soft spots. Cold-chain and ventilated crates protect quality.', bestTimeToSell: 'Winter demand period during low national supply' }),
+  createZimbabweCommodity({ crop: 'Lemons', category: 'Horticulture & Vegetables', rawPrice: 16, unit: '20kg crate', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$15/crate', advice: 'Hotels, juice processors, and supermarkets provide steady outlets. Wash and grade fruit before packing.', bestTimeToSell: 'Immediate post-harvest to beverage and retail buyers' }),
+  createZimbabweCommodity({ crop: 'Mangoes', category: 'Horticulture & Vegetables', rawPrice: 12, unit: '20kg crate', trend: 'down', supplyStatus: 'Peak Harvest Surplus', regionalAvg: '$14/crate', advice: 'Harvest at the correct maturity stage and avoid bruising. Stagger picking to target higher-value ripening rooms.', bestTimeToSell: 'Early season or direct contract sales' }),
+  createZimbabweCommodity({ crop: 'Bananas', category: 'Horticulture & Vegetables', rawPrice: 14, unit: 'bunch', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$13/bunch', advice: 'Deliver intact bunches with controlled ripeness. Green-harvested bunches suit retailers and longer transport.', bestTimeToSell: 'Regular weekly supermarket and wholesale deliveries' }),
+  createZimbabweCommodity({ crop: 'Sugar Cane', category: 'Cash Crops', rawPrice: 52, unit: 'ton', trend: 'stable', supplyStatus: 'Balanced Supply', regionalAvg: '$50/ton', advice: 'Mill cane is paid according to contracted tonnage and sucrose standards. Coordinate harvest and factory delivery closely.', bestTimeToSell: 'Within the mill-approved cutting and crushing window' }),
+  createZimbabweCommodity({ crop: 'Macadamia Nuts', category: 'Cash Crops', rawPrice: 4.2, unit: 'kg kernel', trend: 'up', supplyStatus: 'Shortage / High Demand', regionalAvg: '$4.00/kg', advice: 'Dry nuts below processor moisture limits and separate kernel grades carefully for better export prices.', bestTimeToSell: 'After controlled drying and processor grading' }),
+];
+
 export const REGIONAL_MARKET_HUBS: Record<string, RegionalMarketHub> = {
   // Harare, Zimbabwe
   "harare": {
@@ -245,7 +327,8 @@ export const REGIONAL_MARKET_HUBS: Record<string, RegionalMarketHub> = {
           { month: 'Sep', price: 0.70, confidence: 0.86 },
           { month: 'Oct', price: 0.55, confidence: 0.78 }
         ]
-      }
+      },
+      ...ZIMBABWE_ADDITIONAL_COMMODITIES
     ]
   },
 
@@ -879,7 +962,7 @@ export function refreshMarketSnapshot(hubs: RegionalMarketHub[] = getAllMarketHu
 
   return hubs.map((hub, hubIndex) => ({
     ...hub,
-    commodities: hub.commodities.map((commodity, commodityIndex) => {
+    commodities: (Array.isArray(hub.commodities) ? hub.commodities : []).map((commodity, commodityIndex) => {
       const basePrice = commodity.rawPrice || 1;
       const phase = (now / 86400000) + hubIndex + commodityIndex;
       const wave = Math.sin(phase * 1.4) * 0.06;
