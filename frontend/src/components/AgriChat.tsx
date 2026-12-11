@@ -249,10 +249,9 @@ export function AgriChat({ language, profile, accountName, onExit }: {
         : data.reply || 'Here is the agricultural advisory for your query.', data.provider === 'fallback');
     } catch (error) {
       console.warn('Chat service is unavailable:', error);
-      const location = farmLocation === 'General African farm context' ? '' : ` for ${farmLocation}`;
       const fallback = attachedImage
         ? `I couldn't analyze that photo right now. Please try again in a moment, or describe what is visible and I’ll help from your description.\n\n${error instanceof Error ? error.message : ''}`
-        : `I can help you think through **${queryText}**${location}. Start by checking the crop stage, recent weather, soil moisture, and the pattern of symptoms. Share the crop name and what you observe, and I’ll narrow the advice to practical next steps.`;
+        : `I can help you think through **${queryText}**. Start by checking the crop stage, recent weather, soil moisture, and the pattern of symptoms. Share the crop name and what you observe, and I’ll narrow the advice to practical next steps.`;
       addAssistantMessage(fallback, true);
     } finally {
       setLoading(false);

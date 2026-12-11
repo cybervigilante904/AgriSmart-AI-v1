@@ -153,10 +153,9 @@ function buildConversationalFallbackReply(userText: string, location: string, la
   const text = userText.trim();
   const normalized = text.toLowerCase();
   const locationContext = resolveLocationContext(location);
-  const locationNote = locationContext === 'general African farm context' ? '' : ` in ${locationContext}`;
 
   if (!normalized || ["hi", "hello", "hey", "good morning", "good afternoon", "good evening"].some(v => normalized === v || normalized.startsWith(v))) {
-    return `Hello! I’m AgriSmart AI, your farm advisor. I can help with crop health, fertilizer planning, pest control, irrigation, soil management, planting dates, and market decisions${locationNote}. Ask me anything and I’ll give you practical guidance.`;
+    return `Hello! I’m AgriSmart AI, your farm advisor. I can help with crop health, fertilizer planning, pest control, irrigation, soil management, planting dates, and market decisions. Ask me anything and I’ll give you practical guidance.`;
   }
 
   const cropGuess = detectCropMention(text);
@@ -179,6 +178,10 @@ function buildConversationalFallbackReply(userText: string, location: string, la
   const asksForDefinition = /\b(what is|what are|define|meaning of|tell me about)\b/.test(normalized);
   if (asksForDefinition && cropDescriptions[cropGuess]) {
     return `**${cropGuess.charAt(0).toUpperCase() + cropGuess.slice(1)}**\n\n${cropDescriptions[cropGuess]}\n\nIf you meant how to grow it, tell me your planting season or the challenge you’re facing.`;
+  }
+
+  if (/erosio(?:n)?/.test(normalized)) {
+    return `Yes—soil erosion is harmful. It carries away fertile topsoil and organic matter, reduces the soil’s ability to hold water and nutrients, and can lower yields. Runoff can also form gullies and carry sediment into streams.\n\nTo reduce it, keep soil covered with mulch, crop residues, or cover crops; slow runoff with contour planting, grass strips, or well-maintained bunds; and avoid leaving sloping ground bare. If a gully is already forming, get local agricultural-extension advice before building barriers so water is redirected safely.`;
   }
 
   if (cropGuess === 'cabbage' && /\b(grow\w*|plant\w*|cultivat\w*|season|crop)\b/.test(normalized)) {
@@ -214,7 +217,7 @@ function buildConversationalFallbackReply(userText: string, location: string, la
 
   const topic = text.split(/\s+/).slice(0, 8).join(' ');
 
-  return `Thanks for asking about “${topic}”. I can help with that${locationNote}. For practical field advice, I would check the crop type, crop stage, leaf and root symptoms, recent rainfall, soil moisture, and whether the issue is caused by disease, nutrient stress, or pest damage.\n\nFor smallholder farmers, the focus is usually on affordable corrective actions, compost, and crop rotation; for larger farms, I would recommend soil testing, split applications, and scouting records.\n\nIf you share the crop name, the symptom, and whether it is on young or old leaves, I can give you a more accurate diagnosis and treatment plan.`;
+  return `Thanks for asking about “${topic}”. I’ll give you practical, general farm guidance. Start by identifying the crop or field condition involved, then check recent weather, soil moisture, and visible changes before choosing an action.\n\nFor low-cost first steps, protect soil cover, use mature compost where appropriate, and keep simple notes on what you observe. Tell me the crop or issue you mean and I can give a more specific answer.`;
 }
 
 let groqClient: { apiKey: string } | null = null;
