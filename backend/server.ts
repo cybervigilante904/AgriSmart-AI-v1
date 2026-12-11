@@ -164,6 +164,23 @@ function buildConversationalFallbackReply(userText: string, location: string, la
   const cropSpecificAdvice = buildCropSpecificAdvice(text);
   const diseaseSpecificAdvice = buildDiseaseSpecificAdvice(text);
 
+  const cropDescriptions: Record<string, string> = {
+    cabbage: 'Cabbage is a leafy vegetable in the brassica family (Brassica oleracea) that forms a compact edible head. It is nutritious and grows best in cool, mild conditions with fertile soil and steady moisture; in hot areas, choose a locally recommended heat-tolerant variety and plant in the cooler season.',
+    maize: 'Maize (corn) is a cereal grass grown for its grain, which is used for food, feed, and other products. It needs warm weather, adequate moisture around flowering, and balanced nutrients; drought-tolerant varieties can reduce risk in dry areas.',
+    tomato: 'Tomato is a warm-season fruit crop commonly grown as a vegetable. It needs good sunlight, fertile well-drained soil, steady watering, and support or spacing that allows airflow; avoid wetting leaves where possible.',
+    potato: 'Potato is a tuber crop: the edible part grows underground on the plant’s stems. It prefers cool conditions, loose well-drained soil, consistent moisture, and earthing-up to protect developing tubers from light.',
+    cassava: 'Cassava is a tropical root crop grown from stem cuttings. It tolerates dry spells after establishment, but clean planting material, suitable soil drainage, and disease-resistant varieties help protect yields.',
+    beans: 'Beans are legume crops whose roots can work with soil bacteria to fix some nitrogen. They need suitable varieties, well-drained soil, and careful moisture management, especially during flowering and pod filling.',
+    rice: 'Rice is a cereal grain crop that can be grown in flooded paddies or under rain-fed conditions, depending on the variety and production system. Water needs vary widely, so local variety and planting guidance matter.',
+    sorghum: 'Sorghum is a drought-tolerant cereal grown for grain, fodder, and other uses. It suits hot, relatively dry areas better than many cereals, but still needs moisture during establishment and grain formation.',
+    onion: 'Onion is a bulb crop grown for its edible leaves and underground bulb. It needs a sunny site, fertile well-drained soil, steady moisture while bulbs develop, and a suitable day-length variety.',
+    groundnut: 'Groundnut (peanut) is a legume whose pods develop underground after flowering. It grows best in warm conditions and loose, well-drained soil that allows pegs to enter the ground and pods to develop.'
+  };
+  const asksForDefinition = /\b(what is|what are|define|meaning of|tell me about)\b/.test(normalized);
+  if (asksForDefinition && cropDescriptions[cropGuess]) {
+    return `**${cropGuess.charAt(0).toUpperCase() + cropGuess.slice(1)}**\n\n${cropDescriptions[cropGuess]}\n\nIf you meant how to grow it, tell me your planting season or the challenge you’re facing.`;
+  }
+
   if (cropGuess === 'cabbage' && /\b(grow\w*|plant\w*|cultivat\w*|season|crop)\b/.test(normalized)) {
     const mentionsChisumbanje = /\bchisumbanje\b/i.test(text);
     const site = mentionsChisumbanje ? 'Chisumbanje in the Zimbabwe Lowveld' : locationContext;
