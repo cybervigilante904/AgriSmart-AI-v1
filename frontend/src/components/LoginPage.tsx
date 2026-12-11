@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../AuthContext';
 import { motion } from 'motion/react';
-import { Mail, Lock, Loader2, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 interface LoginProps {
   onSuccess?: () => void;
@@ -33,6 +33,29 @@ export function LoginPage({ onSuccess, onSwitchToSignup, onForgotPassword }: Log
     setIsLoading(false);
   };
 
+  return (
+    <motion.main initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="animated-login-page">
+      <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="animated-login-circle-wrapper">
+        <div className="animated-login-rotating-border" aria-hidden="true" />
+        <section className="animated-login-box" aria-label="Login">
+          <h2>Welcome to AgriSmart</h2>
+          <p className="animated-login-welcome">Sign in to your AgriSmart account</p>
+          <form onSubmit={handleSubmit}>
+            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email" aria-label="Email" autoComplete="email" required />
+            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" aria-label="Password" autoComplete="current-password" required />
+            <button type="button" className="animated-login-forget" onClick={onForgotPassword}>Forgot your password?</button><br />
+            {error && <p className="animated-login-error" role="alert">{error}</p>}
+            <button type="submit" disabled={isLoading}>
+              {isLoading ? <Loader2 className="animated-login-loader" aria-label="Signing in" /> : 'Login'}
+            </button><br />
+            <button type="button" className="animated-login-signup" onClick={onSwitchToSignup}>Create an account</button>
+          </form>
+        </section>
+      </motion.div>
+    </motion.main>
+  );
+
+  if (false) {
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -154,4 +177,5 @@ export function LoginPage({ onSuccess, onSwitchToSignup, onForgotPassword }: Log
       </motion.div>
     </motion.div>
   );
+  }
 }

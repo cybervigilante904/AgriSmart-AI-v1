@@ -22,6 +22,165 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Animated login design supplied for the authentication screen. */
+.animated-login-page {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 16px;
+  overflow: hidden;
+  background-color: #0f1c2e;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.animated-login-circle-wrapper {
+  position: relative;
+  width: min(420px, calc(100vw - 16px), calc(100vh - 16px));
+  aspect-ratio: 1;
+  height: auto;
+  flex: none;
+}
+
+.animated-login-rotating-border {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 210deg, #00f5ff 0deg, #0f1c2e 52deg, #0f1c2e 292deg, #00f5ff 360deg);
+  box-shadow: 0 0 30px rgba(0, 245, 255, 0.18);
+  animation: animated-login-spin 4s linear infinite;
+}
+
+@keyframes animated-login-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animated-login-box {
+  position: absolute;
+  inset: 16px;
+  z-index: 2;
+  box-sizing: border-box;
+  display: flex;
+  width: auto;
+  height: auto;
+  flex-direction: column;
+  justify-content: center;
+  padding: 46px 34px;
+  border-radius: 50%;
+  background: #131e32;
+  box-shadow: inset 0 0 0 1px rgba(128, 157, 204, 0.05);
+  color: #fff;
+  text-align: center;
+}
+
+.animated-login-box h2 {
+  margin: 0 0 4px;
+  color: #00f5ff;
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.animated-login-welcome {
+  margin: 0 0 14px;
+  color: #aab4c6;
+  font-size: 12px;
+}
+
+.animated-login-box form {
+  text-align: center;
+}
+
+.animated-login-box input {
+  box-sizing: border-box;
+  width: 90%;
+  margin: 8px auto;
+  border: 0;
+  border-radius: 20px;
+  outline: 0;
+  padding: 11px 14px;
+  background: #1e2b45;
+  color: #fff;
+  text-align: center;
+  font: inherit;
+}
+
+.animated-login-box input::placeholder {
+  color: #aab4c6;
+  opacity: 1;
+}
+
+.animated-login-forget,
+.animated-login-signup {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.animated-login-forget {
+  display: inline-block;
+  margin: 6px 0 2px;
+  color: #999;
+  font-size: 12px;
+}
+
+.animated-login-box button[type='submit'] {
+  min-width: 142px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 25px;
+  padding: 10px 30px;
+  background: #00f5ff;
+  color: #000;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 700;
+  transition: background 0.3s ease;
+}
+
+.animated-login-box button[type='submit']:hover:not(:disabled) {
+  background: #02cfd1;
+}
+
+.animated-login-box button[type='submit']:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.animated-login-signup {
+  margin-top: 12px;
+  color: #aaa;
+  font-size: 14px;
+}
+
+.animated-login-forget:hover,
+.animated-login-signup:hover {
+  color: #00f5ff;
+}
+
+.animated-login-error {
+  width: 90%;
+  margin: 2px 0 0;
+  color: #ff9b9b;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.animated-login-loader {
+  width: 18px;
+  height: 18px;
+  animation: animated-login-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animated-login-rotating-border,
+  .animated-login-loader { animation: none; }
+}
+
 .card-shadow {
   box-shadow: var(--shadow-natural);
 }
