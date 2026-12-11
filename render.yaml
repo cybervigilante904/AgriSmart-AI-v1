@@ -20,7 +20,7 @@ services:
       - key: OPENROUTER_API_KEY
         sync: false
       - key: OPENROUTER_MODEL
-        value: google/gemini-2.5-flash
+        value: google/gemini-omni-1.2-flash
       - key: MARKET_DATA_API_URL
         sync: false
       - key: MARKET_DATA_API_KEY

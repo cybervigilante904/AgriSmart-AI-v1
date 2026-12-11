@@ -21,8 +21,9 @@ View your app in AI Studio: https://ai.studio/apps/2be8d937-ca36-4403-a903-41d96
 
 1. Install dependencies: `npm install`
 2. Configure `GEMINI_API_KEY` in your environment or `.env.local`.
-3. Start the full-stack development server: `npm run dev`
-4. Open `http://localhost:3000`.
+3. Optional vision fallback: configure `OPENROUTER_API_KEY` and set `OPENROUTER_MODEL=google/gemini-omni-1.2-flash` in `.env.local`. Keep provider keys server-side; do not use a `VITE_` prefix.
+4. Start the full-stack development server: `npm run dev`
+5. Open `http://localhost:3000`.
 
 ## Production Build
 
@@ -41,6 +42,7 @@ Deploy the repository as a Web Service. Render can use the included `render.yaml
 - Build command: `npm install && npm run build`
 - Start command: `npm start`
 - Environment variable: `GEMINI_API_KEY`
+- Optional environment variable: `OPENROUTER_API_KEY` for vision fallback
 - Environment variable: `NODE_ENV=production`
 
 The service listens on Render's assigned `PORT` and serves both the frontend and API.

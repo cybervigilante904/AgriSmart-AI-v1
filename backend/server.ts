@@ -9,7 +9,7 @@ dotenv.config({ path: ".env.local" });
 dotenv.config();
 
 const DEFAULT_GEMINI_CHAT_MODEL = "gemini-3.6-flash";
-const DEFAULT_OPENROUTER_MODEL = "google/gemini-2.5-flash";
+const DEFAULT_OPENROUTER_MODEL = "google/gemini-omni-1.2-flash";
 
 const GEMINI_CHAT_MODEL = (process.env.GEMINI_MODEL || process.env.GEMINI_CHAT_MODEL || DEFAULT_GEMINI_CHAT_MODEL).replace(/^models\//, "");
 const OPENROUTER_MODEL = (process.env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL).replace(/^models\//, "");
@@ -164,6 +164,16 @@ function buildConversationalFallbackReply(userText: string, location: string, la
   const cropSpecificAdvice = buildCropSpecificAdvice(text);
   const diseaseSpecificAdvice = buildDiseaseSpecificAdvice(text);
 
+  if (cropGuess === 'cabbage' && /\b(grow\w*|plant\w*|cultivat\w*|season|crop)\b/.test(normalized)) {
+    const mentionsChisumbanje = /\bchisumbanje\b/i.test(text);
+    const site = mentionsChisumbanje ? 'Chisumbanje in the Zimbabwe Lowveld' : locationContext;
+    const localConditions = mentionsChisumbanje
+      ? 'Heat is the main challenge there: prolonged hot weather can prevent firm heads from forming, so aim for the cooler part of the year. As a starting window, sow in a nursery around February–March and transplant around March–April, adjusting to the season and the variety supplier’s guidance.'
+      : 'Choose a planting window when temperatures are moderate; sustained heat can prevent firm heads from forming. Use your local extension service or seed supplier to confirm the best sowing dates for your area.';
+
+    return `Yes—cabbage can be grown in ${site}, but variety choice, cooler-season timing, and reliable water are important.\n\n${localConditions}\n\n- Choose an early-maturing, heat-tolerant variety recommended for the Lowveld. Raise seedlings in a lightly shaded nursery and transplant when they have 4–6 true leaves.\n- Use fertile, well-drained soil enriched with mature compost. Keep moisture steady with drip or careful basin irrigation, and mulch to reduce heat and evaporation; avoid waterlogging.\n- Follow the seed label for spacing. Check plants often for diamondback moth caterpillars and aphids, especially under leaves, and use only locally registered controls as directed.\n\nIf you tell me whether you have reliable irrigation and which month you want to plant, I can suggest a more precise planting schedule.`;
+  }
+
   if (nutrientIssue) {
     return `${nutrientIssue.diagnosis}\n\nFor smallholders, start with compost, manure, green manure, and a split application of the right nutrient source. For larger farms, use soil testing, correct NPK rates, and place fertilizer near the root zone or through fertigation where appropriate.\n\nImmediate next steps: check the oldest leaves first, check soil pH and moisture, and avoid applying too much at once. If you share a clear photo or the crop stage, I can narrow the diagnosis to the exact deficiency and recommend the best field treatment.`;
   }
@@ -245,8 +255,11 @@ async function callOpenRouterChat(systemPrompt: string, userText: string, messag
     })
   });
 
-  if (!res.ok) return null;
   const data = await res.json();
+  if (!res.ok) {
+    const message = data.error?.message || `HTTP ${res.status}`;
+    throw new Error(`OpenRouter chat failed (${res.status}): ${message}`);
+  }
   return data.choices?.[0]?.message?.content || null;
 }
 
@@ -375,71 +388,119 @@ async function startServer() {
         return res.status(400).json({ error: "Image and analysis prompt are required" });
       }
 
+      const geminiKey = process.env.GEMINI_API_KEY?.trim();
       const groqKey = process.env.GROQ_API_KEY?.trim();
       const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
 
-      if (!groqKey && !openRouterKey) {
+      if (!geminiKey && !groqKey && !openRouterKey) {
         return res.status(500).json({
-          error: "No AI provider key is configured. Add GROQ_API_KEY or OPENROUTER_API_KEY to your .env.local file before uploading an image."
+          error: "No AI provider key is configured. Add GEMINI_API_KEY, OPENROUTER_API_KEY, or GROQ_API_KEY before uploading an image."
         });
       }
 
-      if (openRouterKey) {
-        const openRouterResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${openRouterKey}`,
-            "Content-Type": "application/json",
-            "X-OpenRouter-Title": "AgriSmart AI"
-          },
-          body: JSON.stringify({
-            model: OPENROUTER_MODEL,
-            messages: [{
-              role: "user",
-              content: [
-                { type: "text", text: prompt },
-                { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } }
+      let geminiErrorStatus: number | undefined;
+      let geminiErrorMessage: string | undefined;
+      if (geminiKey) {
+        try {
+          const geminiResponse = await getAI().models.generateContent({
+            model: GEMINI_CHAT_MODEL,
+            contents: [{
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType, data: imageBase64 } }
               ]
             }],
-            response_format: { type: "json_object" },
-            max_tokens: 1200
-          })
-        });
-        const openRouterPayload = await openRouterResponse.json();
-        if (!openRouterResponse.ok) {
-          throw new Error(openRouterPayload.error?.message || "OpenRouter image analysis failed");
+            config: {
+              responseMimeType: "application/json",
+              temperature: 0.3
+            }
+          });
+          const content = geminiResponse.text?.trim();
+          if (!content) throw new Error("Gemini returned an empty image analysis");
+          return res.json({ data: JSON.parse(content), provider: "gemini" });
+        } catch (geminiError) {
+          console.error("Gemini image analysis failed:", geminiError);
+          geminiErrorStatus = (geminiError as { status?: number })?.status;
+          geminiErrorMessage = geminiError instanceof Error ? geminiError.message : String(geminiError);
         }
+      }
 
-        const content = openRouterPayload.choices?.[0]?.message?.content;
-        if (!content) throw new Error("OpenRouter returned an empty analysis");
-        return res.json({ data: JSON.parse(content) });
+      let fallbackErrorMessage: string | undefined;
+      if (openRouterKey) {
+        try {
+          const openRouterResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${openRouterKey}`,
+              "Content-Type": "application/json",
+              "X-OpenRouter-Title": "AgriSmart AI"
+            },
+            body: JSON.stringify({
+              model: OPENROUTER_MODEL,
+              messages: [{
+                role: "user",
+                content: [
+                  { type: "text", text: prompt },
+                  { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } }
+                ]
+              }],
+              response_format: { type: "json_object" },
+              max_tokens: 1200
+            })
+          });
+          const openRouterPayload = await openRouterResponse.json();
+          if (!openRouterResponse.ok) {
+            throw new Error(openRouterPayload.error?.message || `OpenRouter returned HTTP ${openRouterResponse.status}`);
+          }
+
+          const content = openRouterPayload.choices?.[0]?.message?.content;
+          if (!content) throw new Error("OpenRouter returned an empty analysis");
+          return res.json({ data: JSON.parse(content), provider: "openrouter" });
+        } catch (openRouterError) {
+          fallbackErrorMessage = openRouterError instanceof Error ? openRouterError.message : String(openRouterError);
+          console.error("OpenRouter image fallback failed:", openRouterError);
+        }
       }
 
       if (groqKey) {
-        const groqResponse = await callGroqVision([
-          {
-            role: "user",
-            content: [
-              { type: "text", text: prompt },
-              {
-                type: "image_url",
-                image_url: { url: `data:${mimeType};base64,${imageBase64}` }
-              }
-            ]
+        try {
+          const groqResponse = await callGroqVision([
+            {
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                {
+                  type: "image_url",
+                  image_url: { url: `data:${mimeType};base64,${imageBase64}` }
+                }
+              ]
+            }
+          ], process.env.GROQ_VISION_MODEL || "openai/gpt-oss-20b", 1200);
+
+          if (groqResponse) {
+            return res.json({ data: JSON.parse(groqResponse), provider: "groq" });
           }
-        ], process.env.GROQ_VISION_MODEL || "openai/gpt-oss-20b", 1200);
-
-        if (groqResponse) {
-          return res.json({ data: JSON.parse(groqResponse) });
+          fallbackErrorMessage = "The configured Groq model did not return an image analysis.";
+        } catch (groqError) {
+          fallbackErrorMessage = groqError instanceof Error ? groqError.message : String(groqError);
+          console.error("Groq image fallback failed:", groqError);
         }
+      }
 
-        return res.status(500).json({
-          error: "Groq is configured, but the model available on this account does not support image analysis. Add OPENROUTER_API_KEY for image uploads or set GROQ_VISION_MODEL to a supported Groq vision model."
+      if (!openRouterKey && !groqKey && geminiErrorStatus === 429) {
+        return res.status(429).json({
+          error: "Gemini's image-analysis quota is currently exhausted. Try again after the quota resets, or configure a vision-capable OpenRouter or Groq key."
+        });
+      }
+
+      if (fallbackErrorMessage || geminiErrorMessage) {
+        return res.status(502).json({
+          error: `Image analysis failed with the configured provider. ${fallbackErrorMessage || geminiErrorMessage}`
         });
       }
 
       return res.status(500).json({
-        error: "Image analysis is unavailable because no valid AI provider key is configured. Add OPENROUTER_API_KEY to your .env.local file."
+        error: "Image analysis failed for the configured provider. Check the server log or configure another vision-capable provider."
       });
     } catch (error: any) {
       console.error("Image analysis error:", error);
@@ -459,19 +520,22 @@ async function startServer() {
         return res.status(400).json({ error: "Query or message is required" });
       }
 
-      const ai = getAI();
+      const ai = process.env.GEMINI_API_KEY?.trim() ? getAI() : null;
       let replyText = "";
+      let providerUsed = "fallback";
 
       const locationContext = resolveLocationContext(location);
       const systemPrompt = `You are AgriSmart AI, an expert Southern African agricultural advisor specializing in crops, pests, plant pathology, soil health, drip irrigation, livestock, and agronomy for smallholder and commercial farmers.
 Current Language: ${language}
 Farmer Location: ${locationContext}
 
-Instruction: If the user does not provide a specific location, answer using general African farm best-practice advice without requesting location first. Always answer the actual question asked, not only a location-based response.
+Instruction: Answer the latest user message directly and conversationally, like a knowledgeable agricultural adviser. A location explicitly named in the latest message takes precedence over the farmer profile location. Do not repeat the question, give generic filler, or ask for details the user has already provided. Give useful advice first, then ask at most one or two relevant follow-up questions.
 
 Formatting Rules:
-- Keep advice practical, actionable, and cost-effective.
-- Answer the actual question directly even if no location is provided; never force a location before giving useful crop advice.
+- Keep advice practical, actionable, and cost-effective. Use concise headings or bullets only when they help.
+- For crop-growing questions, address suitability for the stated place, the main local growing constraint, a reasonable planting window (state when dates are approximate), variety choice, water/soil needs, and the next practical steps.
+- If information is uncertain or depends on local conditions, say so plainly instead of inventing exact dates, rates, or guarantees.
+- Answer the actual question even if location is not provided; never force a location before giving useful crop advice.
 - If the user asks about disease, deficiency, pest, or crop health:
   1. Name the likely issue, the visible symptoms, and which plant part is affected.
   2. State the most likely cause and the field-level actions to take within the next 24–72 hours.
@@ -503,6 +567,7 @@ Formatting Rules:
           });
 
           replyText = response.text || "";
+          if (replyText) providerUsed = "gemini";
         } catch (genError: any) {
           console.error("Gemini Chat generation error:", genError);
           const errorText = String(genError?.message || genError || "");
@@ -513,8 +578,27 @@ Formatting Rules:
       }
 
       if (!replyText) {
-        const preferredFallback = await callOpenRouterChat(systemPrompt, userText, messages) || await callGroqChat(systemPrompt, userText, messages);
-        replyText = preferredFallback || "";
+        try {
+          const openRouterReply = await callOpenRouterChat(systemPrompt, userText, messages);
+          if (openRouterReply) {
+            replyText = openRouterReply;
+            providerUsed = "openrouter";
+          }
+        } catch (providerError) {
+          console.warn("OpenRouter chat fallback failed:", providerError);
+        }
+      }
+
+      if (!replyText) {
+        try {
+          const groqReply = await callGroqChat(systemPrompt, userText, messages);
+          if (groqReply) {
+            replyText = groqReply;
+            providerUsed = "groq";
+          }
+        } catch (providerError) {
+          console.warn("Groq chat fallback failed:", providerError);
+        }
       }
 
       // Fallback response if all providers fail or no key is configured.
@@ -523,7 +607,8 @@ Formatting Rules:
       }
 
       return res.json({
-        reply: replyText
+        reply: replyText,
+        provider: providerUsed
       });
     } catch (err: any) {
       console.error("Chat endpoint error:", err);

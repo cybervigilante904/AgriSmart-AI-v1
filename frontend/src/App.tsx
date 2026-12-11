@@ -41,6 +41,7 @@ import {
   Sparkles,
   ArrowRight,
   Search,
+  Plus,
   ChevronDown,
   Check,
   Edit3,
@@ -68,6 +69,7 @@ import {
 import { db, type Diagnosis, type FarmerProfile, type ScheduledAlert } from './db';
 import { TRANSLATIONS, type Language } from './translations';
 import { AboutView } from './components/AboutView';
+import { AgriChat as AgriChatView } from './components/AgriChat';
 const CropRotationPlanner = lazy(() => import('./components/CropRotationPlanner').then(({CropRotationPlanner}) => ({default: CropRotationPlanner})));
 const NotificationScheduler = lazy(() => import('./components/NotificationScheduler').then(({NotificationScheduler}) => ({default: NotificationScheduler})));
 const FarmRecordsManager = lazy(() => import('./components/FarmRecordsManager').then(({FarmRecordsManager}) => ({default: FarmRecordsManager})));
@@ -475,7 +477,7 @@ export default function App() {
           )}
           {activeTab === 'scanner' && <Scanner key="scanner" language={language} />}
           {activeTab === 'history' && <DiagnosisHistory key="history" language={language} profile={profile} />}
-          {activeTab === 'chat' && <AgriChat key="chat" language={language} profile={profile} />}
+          {activeTab === 'chat' && <AgriChatView key="chat" language={language} profile={profile} accountName={user.name} onExit={() => setActiveTab('dashboard')} />}
           {activeTab === 'records' && (
             <FarmRecordsManager 
               key="records" 
@@ -3367,7 +3369,7 @@ interface ChatMessage {
   timestamp?: number;
 }
 
-function AgriChat({ language, profile }: { language: Language; profile: FarmerProfile | null }) {
+function AgriChat({ language, profile, onExit }: { language: Language; profile: FarmerProfile | null; onExit?: () => void }) {
   const t = TRANSLATIONS[language];
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
